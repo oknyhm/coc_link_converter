@@ -1,0 +1,60 @@
+package com.oknyhm.coclink
+
+import android.net.Uri
+
+/**
+ * 部落冲突阵型链接转换器。
+ * 不同服务器的阵型链接前缀不同，但后缀（id 参数）一致。
+ * 语言代码（cn/en/ru 等）统一转为 en。
+ */
+object CocLinkConverter {
+
+    enum class Server(
+        val displayName: String,
+        val domain: String,
+        /** 域名后的路径前缀（含语言），如 "/en/"、"/nc/en"、"/en" */
+        val pathPrefix: String
+    ) {
+        INTERNATIONAL("国际服", "link.clashofclans.com", "/en/"),
+        NULLS("Null服", "link.nulls.gg", "/nc/en"),
+        ATRASIS_ORIGINAL("Atrasis-Original", "link.original.atrasis.cc", "/en"),
+        ATRASIS_ULTIMATE("Atrasis-Ultimate", "link.ultimate.atrasis.cc", "/en");
+
+        fun buildUrl(id: String): String =
+            "https://$domain$pathPrefix?action=OpenLayout&id=$id"
+    }
+
+    /**
+     * 转换结果。
+     * @param sourceServer 识别到的来源服务器，未识别则为 null
+     * @param id 提取到的阵型 ID
+     * @param links 四个服务器各自对应的完整链接
+     */
+    data class ConversionResult(
+        val sourceServer: Server?,
+        val id: String,
+        val links: Map<Server, String>
+    )
+
+    /**
+     * 输入一个任意服的阵型链接，返回四个服的完整链接。
+     * 无法解析时返回 null。
+     */
+    fun convert(rawUrl: String): ConversionResult? {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return null
+
+        val uri = try {
+            Uri.parse(trimmed)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val id = uri.getQueryParameter("id")?.takeIf { it.isNotEmpty() } ?: return null
+
+        val sourceServer = Server.entries.firstOrNull { it.domain == uri.host }
+        val links = Server.entries.associateWith { it.buildUrl(id) }
+
+        return ConversionResult(sourceServer, id, links)
+    }
+}
