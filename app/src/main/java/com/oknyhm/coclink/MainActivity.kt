@@ -23,10 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -84,7 +82,7 @@ fun LinkConverterScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("CoC 阵型链接转换") },
+                title = { Text("CoC Link Converter") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -121,13 +119,13 @@ fun LinkConverterScreen() {
                     trailingIcon = {
                         if (inputText.isNotEmpty()) {
                             IconButton(onClick = { inputText = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "清除")
+                                Icon(Icons.Default.Close, contentDescription = "清除")
                             }
                         }
                     }
                 )
 
-                IconButton(onClick = {
+                TextButton(onClick = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val text = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
                     if (text.isNotEmpty()) {
@@ -136,7 +134,7 @@ fun LinkConverterScreen() {
                         Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
                     }
                 }) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = "从剪贴板粘贴")
+                    Text("粘贴")
                 }
             }
 
@@ -202,8 +200,6 @@ fun LinkConverterScreen() {
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(14.dp)
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text("全部复制")
                 }
             }
@@ -250,14 +246,11 @@ private fun ServerLinkCard(
                     }
                 }
                 Row {
-                    IconButton(onClick = onCopy) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "复制 $serverName")
+                    TextButton(onClick = onCopy) {
+                        Text("复制")
                     }
-                    IconButton(onClick = onOpenInBrowser) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = "在浏览器中打开 $serverName"
-                        )
+                    TextButton(onClick = onOpenInBrowser) {
+                        Text("打开")
                     }
                 }
             }
