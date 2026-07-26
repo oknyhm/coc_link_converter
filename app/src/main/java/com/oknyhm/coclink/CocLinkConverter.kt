@@ -44,17 +44,20 @@ object CocLinkConverter {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return null
 
+        // 用字符串直接提取 id 参数原始值，保留 URL 编码（如 %3A）
+        // Uri.getQueryParameter() 会自动解码，导致输出链接失效
+        val rawId = Regex("[?&]id=([^&#]+)").find(trimmed)?.groupValues?.get(1)
+            ?.takeIf { it.isNotEmpty() } ?: return null
+
         val uri = try {
             Uri.parse(trimmed)
         } catch (_: Exception) {
             return null
         }
 
-        val id = uri.getQueryParameter("id")?.takeIf { it.isNotEmpty() } ?: return null
-
         val sourceServer = Server.entries.firstOrNull { it.domain == uri.host }
-        val links = Server.entries.associateWith { it.buildUrl(id) }
+        val links = Server.entries.associateWith { it.buildUrl(rawId) }
 
-        return ConversionResult(sourceServer, id, links)
+        return ConversionResult(sourceServer, rawId, links)
     }
 }
