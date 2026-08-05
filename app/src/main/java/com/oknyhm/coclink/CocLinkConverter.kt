@@ -1,6 +1,6 @@
 package com.oknyhm.coclink
 
-import android.net.Uri
+import java.net.URI
 
 /**
  * 部落冲突阵型链接转换器。
@@ -49,15 +49,24 @@ object CocLinkConverter {
         val rawId = Regex("[?&]id=([^&#]+)").find(trimmed)?.groupValues?.get(1)
             ?.takeIf { it.isNotEmpty() } ?: return null
 
-        val uri = try {
-            Uri.parse(trimmed)
+        val host = try {
+            URI(trimmed).host
         } catch (_: Exception) {
             return null
         }
 
-        val sourceServer = Server.entries.firstOrNull { it.domain == uri.host }
+        val sourceServer = Server.entries.firstOrNull { it.domain == host }
         val links = Server.entries.associateWith { it.buildUrl(rawId) }
 
         return ConversionResult(sourceServer, rawId, links)
     }
+
+    /** Extracts every HTTP(S) link from free-form text, preserving their order. */
+    fun extractLinks(text: String): List<String> =
+        linkPattern.findAll(text)
+            .map { match -> match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '，', '。', '！', '？', '）', '】', '》') }
+            .filter { it.isNotEmpty() }
+            .toList()
+
+    private val linkPattern = Regex("""https?://[A-Za-z0-9._~:/?@!%&=+;,#*'()-]+""", RegexOption.IGNORE_CASE)
 }

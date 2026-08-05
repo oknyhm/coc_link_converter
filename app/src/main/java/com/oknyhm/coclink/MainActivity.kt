@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,10 +21,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.oknyhm.coclink.CocLinkConverter.Server
 import com.oknyhm.coclink.ui.theme.Chicken1Theme
 
 class MainActivity : ComponentActivity() {
@@ -58,31 +65,79 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             Chicken1Theme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    LinkConverterScreen()
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    ConverterApp()
                 }
             }
         }
     }
 }
 
+private sealed interface Screen {
+    data object Home : Screen
+    data class Batch(val target: Server) : Screen
+}
+
+@Composable
+private fun ConverterApp() {
+    var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    var showTargetPicker by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = screen !is Screen.Home) { screen = Screen.Home }
+
+    when (val current = screen) {
+        Screen.Home -> LinkConverterScreen(onBatchConvert = { showTargetPicker = true })
+        is Screen.Batch -> BatchConverterScreen(target = current.target, onBack = { screen = Screen.Home })
+    }
+
+    if (showTargetPicker) {
+        TargetServerDialog(
+            onDismiss = { showTargetPicker = false },
+            onSelected = { target ->
+                showTargetPicker = false
+                screen = Screen.Batch(target)
+            }
+        )
+    }
+}
+
+@Composable
+private fun TargetServerDialog(onDismiss: () -> Unit, onSelected: (Server) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择目标服务器") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("批量文本中的阵型链接将被转换为所选服务器。")
+                Server.entries.forEach { server ->
+                    TextButton(onClick = { onSelected(server) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(server.displayName, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LinkConverterScreen() {
+private fun LinkConverterScreen(onBatchConvert: () -> Unit) {
     val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
-
-    val result = remember(inputText) {
-        CocLinkConverter.convert(inputText)
-    }
+    val result = remember(inputText) { CocLinkConverter.convert(inputText) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("CoC Link Converter") },
+                actions = {
+                    TextButton(onClick = onBatchConvert) {
+                        Icon(Icons.Default.SwapHoriz, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("批量转换")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -91,191 +146,157 @@ fun LinkConverterScreen() {
         }
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ── 输入区 ──
-            Text(
-                text = "输入阵型链接",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Text("输入阵型链接", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("粘贴阵型链接到这里…") },
+                    placeholder = { Text("粘贴阵型链接到这里") },
                     singleLine = true,
-                    trailingIcon = {
-                        if (inputText.isNotEmpty()) {
-                            IconButton(onClick = { inputText = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "清除")
-                            }
-                        }
-                    }
+                    trailingIcon = if (inputText.isNotEmpty()) {{
+                        IconButton(onClick = { inputText = "" }) { Icon(Icons.Default.Close, "清除") }
+                    }} else null
                 )
-
                 TextButton(onClick = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val text = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-                    if (text.isNotEmpty()) {
-                        inputText = text
-                    } else {
-                        Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
-                    }
-                }) {
-                    Text("粘贴")
-                }
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                    if (text.isEmpty()) toast(context, "剪贴板为空") else inputText = text
+                }) { Text("粘贴") }
             }
 
-            // ── 来源识别 ──
             if (result != null) {
-                if (result.sourceServer != null) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    ) {
-                        Text(
-                            text = "✓ 识别为 ${result.sourceServer.displayName} 链接",
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                } else {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    ) {
-                        Text(
-                            text = "⚠ 未能识别服务器来源，但已提取阵型 ID",
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-
+                SourceNotice(source = result.sourceServer)
                 HorizontalDivider()
-
-                Text(
-                    text = "转换结果",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("转换结果", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                result.links.forEach { (server, url) ->
+                    ServerLinkCard(server.displayName, url, server == result.sourceServer,
+                        onCopy = { copyToClipboard(context, url, server.displayName) },
+                        onOpenInBrowser = { openInBrowser(context, url) })
+                }
+                Button(onClick = {
+                    copyToClipboard(context, result.links.entries.joinToString("\n") { "${it.key.displayName}: ${it.value}" }, "全部阵型链接")
+                }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) { Text("复制全部") }
             }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
 
-            // ── 服务器卡片 ──
-            result?.links?.forEach { (server, url) ->
-                ServerLinkCard(
-                    serverName = server.displayName,
-                    url = url,
-                    isSource = server == result.sourceServer,
-                    onCopy = { copyToClipboard(context, url, server.displayName) },
-                    onOpenInBrowser = { openInBrowser(context, url) }
-                )
-            }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchConverterScreen(target: Server, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var inputText by remember { mutableStateOf("") }
+    val extracted = remember(inputText) { CocLinkConverter.extractLinks(inputText) }
+    val results = remember(extracted, target) { extracted.mapNotNull { CocLinkConverter.convert(it) } }
 
-            // ── 全部复制 ──
-            if (result != null) {
-                Button(
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("批量转换 · ${target.displayName}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer, titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+            )
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("粘贴包含多个阵型链接的文本", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = inputText,
+                onValueChange = { inputText = it },
+                modifier = Modifier.fillMaxWidth().height(170.dp),
+                placeholder = { Text("支持长文本，应用会自动提取其中所有链接") },
+                trailingIcon = if (inputText.isNotEmpty()) {{ IconButton(onClick = { inputText = "" }) { Icon(Icons.Default.Close, "清除") } }} else null
+            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("已提取 ${extracted.size} 个链接，成功转换 ${results.size} 个", style = MaterialTheme.typography.bodyMedium)
+                TextButton(
                     onClick = {
-                        val all = result.links.entries.joinToString("\n") { (srv, url) ->
-                            "${srv.displayName}: $url"
-                        }
-                        copyToClipboard(context, all, "全部阵型链接")
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (text.isEmpty()) toast(context, "剪贴板为空") else inputText = text
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Text("全部复制")
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text("粘贴") }
+            }
+            if (extracted.isNotEmpty() && results.isEmpty()) {
+                Text("未找到可转换的阵型链接，请确认链接中包含 id 参数。", color = MaterialTheme.colorScheme.error)
+            }
+            if (results.isNotEmpty()) {
+                Button(onClick = {
+                    copyToClipboard(
+                        context,
+                        results.mapIndexed { index, result -> "${index + 1}. ${result.links.getValue(target)}" }.joinToString("\n"),
+                        "${target.displayName}阵型链接"
+                    )
+                }, modifier = Modifier.fillMaxWidth()) { Text("复制全部 ${results.size} 个目标链接") }
+            }
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+                itemsIndexed(results) { index, result ->
+                    val targetUrl = result.links.getValue(target)
+                    BatchResultCard(index + 1, result, target, targetUrl,
+                        onCopy = { copyToClipboard(context, targetUrl, target.displayName) },
+                        onOpen = { openInBrowser(context, targetUrl) })
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
-private fun ServerLinkCard(
-    serverName: String,
-    url: String,
-    isSource: Boolean,
-    onCopy: () -> Unit,
-    onOpenInBrowser: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        border = if (isSource) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        }
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = serverName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (isSource) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text("来源") }
-                        )
-                    }
-                }
-                Row {
-                    TextButton(onClick = onCopy) {
-                        Text("复制")
-                    }
-                    TextButton(onClick = onOpenInBrowser) {
-                        Text("打开")
-                    }
-                }
+private fun SourceNotice(source: Server?) {
+    val known = source != null
+    Card(colors = CardDefaults.cardColors(containerColor = if (known) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer)) {
+        Text(
+            text = if (known) "已识别为 ${source.displayName} 链接" else "未能识别服务器来源，但已提取阵型 ID",
+            modifier = Modifier.padding(12.dp),
+            color = if (known) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
+}
+
+@Composable
+private fun BatchResultCard(index: Int, result: CocLinkConverter.ConversionResult, target: Server, url: String, onCopy: () -> Unit, onOpen: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("#${index} · 来源：${result.sourceServer?.displayName ?: "未知"}  → 目标：${target.displayName}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onCopy) { Text("复制") }
+                TextButton(onClick = onOpen) { Text("跳转") }
             }
-            Text(
-                text = url,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+        }
+    }
+}
+
+@Composable
+private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, onCopy: () -> Unit, onOpenInBrowser: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth(), border = if (isSource) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(serverName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    if (isSource) { Spacer(Modifier.width(6.dp)); SuggestionChip(onClick = {}, label = { Text("来源") }) }
+                }
+                Row { TextButton(onClick = onCopy) { Text("复制") }; TextButton(onClick = onOpenInBrowser) { Text("打开") } }
+            }
+            Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 private fun copyToClipboard(context: Context, text: String, label: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "已复制: $label", Toast.LENGTH_SHORT).show()
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
+    toast(context, "已复制：$label")
 }
 
 private fun openInBrowser(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
-    }
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    catch (_: Exception) { toast(context, "无法打开浏览器") }
 }
+
+private fun toast(context: Context, message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
