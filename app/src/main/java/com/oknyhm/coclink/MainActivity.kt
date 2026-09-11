@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -170,16 +171,19 @@ private fun LinkConverterScreen(onBatchConvert: () -> Unit) {
 
             if (result != null) {
                 SourceNotice(source = result.sourceServer)
+                if (result.isPrivateFormat) PrivateFormatNotice(origin = result.privateFormatOrigin)
                 HorizontalDivider()
                 Text("转换结果", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 result.links.forEach { (server, url) ->
-                    ServerLinkCard(server.displayName, url, server == result.sourceServer,
+                    ServerLinkCard(server.displayName, url, server == result.sourceServer, result.isUsable(server),
                         onCopy = { copyToClipboard(context, url, server.displayName) },
                         onOpenInBrowser = { openInBrowser(context, url) })
                 }
-                Button(onClick = {
-                    copyToClipboard(context, result.links.entries.joinToString("\n") { "${it.key.displayName}: ${it.value}" }, "全部阵型链接")
-                }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) { Text("复制全部") }
+                if (!result.isPrivateFormat) {
+                    Button(onClick = {
+                        copyToClipboard(context, result.links.entries.joinToString("\n") { "${it.key.displayName}: ${it.value}" }, "全部阵型链接")
+                    }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) { Text("复制全部") }
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -193,6 +197,7 @@ private fun BatchConverterScreen(target: Server, onBack: () -> Unit) {
     var inputText by remember { mutableStateOf("") }
     val extracted = remember(inputText) { CocLinkConverter.extractLinks(inputText) }
     val results = remember(extracted, target) { extracted.mapNotNull { CocLinkConverter.convert(it) } }
+    val usableResults = remember(results, target) { results.filter { it.isUsable(target) } }
 
     Scaffold(
         topBar = {
@@ -213,7 +218,10 @@ private fun BatchConverterScreen(target: Server, onBack: () -> Unit) {
                 trailingIcon = if (inputText.isNotEmpty()) {{ IconButton(onClick = { inputText = "" }) { Icon(Icons.Default.Close, "清除") } }} else null
             )
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text("已提取 ${extracted.size} 个链接，成功转换 ${results.size} 个", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "已提取 ${extracted.size} 个链接，其中 ${usableResults.size} 个可转换为 ${target.displayName}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 TextButton(
                     onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -226,14 +234,22 @@ private fun BatchConverterScreen(target: Server, onBack: () -> Unit) {
             if (extracted.isNotEmpty() && results.isEmpty()) {
                 Text("未找到可转换的阵型链接，请确认链接中包含 id 参数。", color = MaterialTheme.colorScheme.error)
             }
-            if (results.isNotEmpty()) {
+            val unusableCount = results.size - usableResults.size
+            if (unusableCount > 0) {
+                Text(
+                    "其中 $unusableCount 个链接来自私服分享的私有格式，只有原服务器能识别，已标记为不可用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (usableResults.isNotEmpty()) {
                 Button(onClick = {
                     copyToClipboard(
                         context,
-                        results.mapIndexed { index, result -> "${index + 1}. ${result.links.getValue(target)}" }.joinToString("\n"),
+                        usableResults.mapIndexed { index, result -> "${index + 1}. ${result.links.getValue(target)}" }.joinToString("\n"),
                         "${target.displayName}阵型链接"
                     )
-                }, modifier = Modifier.fillMaxWidth()) { Text("复制全部 ${results.size} 个目标链接") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("复制全部 ${usableResults.size} 个可用链接") }
             }
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
                 itemsIndexed(results) { index, result ->
@@ -259,30 +275,80 @@ private fun SourceNotice(source: Server?) {
     }
 }
 
+/**
+ * 私有格式 ID 的警告。
+ * @param origin 能确定来源的私服；为 null 表示域名不是私服（例如被改成了国际服），来源未知
+ */
+@Composable
+private fun PrivateFormatNotice(origin: Server?) {
+    val known = origin != null
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                if (known) "此链接无法转换到其他服务器" else "此 ID 是私服私有格式，转换结果全部不可用",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                if (known) {
+                    "${origin!!.displayName} 分享功能生成的是私有格式 ID，只有 ${origin.displayName} 自己能识别。" +
+                        "转到其他服务器会提示「阵型无效」，请在目标服务器手动重新摆阵。"
+                } else {
+                    "ID 带 base64 补位符（=），是私服（Null / Atrasis）分享功能生成的私有格式，" +
+                        "而国际服使用的是另一种格式，因此无法识别。" +
+                        "私有格式只能在生成它的那个私服内使用 —— 请改用该私服原始分享的链接。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
+}
+
 @Composable
 private fun BatchResultCard(index: Int, result: CocLinkConverter.ConversionResult, target: Server, url: String, onCopy: () -> Unit, onOpen: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    val usable = result.isUsable(target)
+    Card(
+        modifier = Modifier.fillMaxWidth().alpha(if (usable) 1f else 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("#${index} · 来源：${result.sourceServer?.displayName ?: "未知"}  → 目标：${target.displayName}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = onCopy) { Text("复制") }
-                TextButton(onClick = onOpen) { Text("跳转") }
+            if (usable) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onCopy) { Text("复制") }
+                    TextButton(onClick = onOpen) { Text("跳转") }
+                }
+            } else {
+                Text(
+                    "私服分享的私有格式，${target.displayName} 无法识别，此链接不可用。",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, onCopy: () -> Unit, onOpenInBrowser: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), border = if (isSource) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, usable: Boolean, onCopy: () -> Unit, onOpenInBrowser: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().alpha(if (usable) 1f else 0.45f),
+        border = if (isSource) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(serverName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     if (isSource) { Spacer(Modifier.width(6.dp)); SuggestionChip(onClick = {}, label = { Text("来源") }) }
                 }
-                Row { TextButton(onClick = onCopy) { Text("复制") }; TextButton(onClick = onOpenInBrowser) { Text("打开") } }
+                if (usable) {
+                    Row { TextButton(onClick = onCopy) { Text("复制") }; TextButton(onClick = onOpenInBrowser) { Text("打开") } }
+                } else {
+                    Text("该服无法识别", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                }
             }
             Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }

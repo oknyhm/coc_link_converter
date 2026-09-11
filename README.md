@@ -1,6 +1,6 @@
 # CoC Link Converter
 
-部落冲突（Clash of Clans）阵型链接转换工具，支持国际服、Null 服、Atrasis-Original、Atrasis-Ultimate 四个服务器之间的链接互转。
+部落冲突（Clash of Clans）阵型链接转换工具，支持国际服、Null 服、Atrasis-Original、Atrasis-Ultimate 四个服务器之间的链接转换。
 
 ## 功能
 
@@ -33,12 +33,37 @@
 
 ## 支持的服务器
 
-| 服务器 | 域名 |
-|---|---|
-| 国际服 | link.clashofclans.com |
-| Null 服 | link.nulls.gg |
-| Atrasis-Original | link.original.atrasis.cc |
-| Atrasis-Ultimate | link.ultimate.atrasis.cc |
+| 服务器 | 工具生成的域名 | 分享链接域名 |
+|---|---|---|
+| 国际服 | link.clashofclans.com | link.clashofclans.com |
+| Null 服 | link.nulls.gg | clash.link.nulls.gg |
+| Atrasis-Original | link.original.atrasis.cc | link.original.atrasis.cc |
+| Atrasis-Ultimate | link.ultimate.atrasis.cc | link.ultimate.atrasis.cc |
+
+> 只有 Null 服分享链接时域名带 `clash.` 前缀；工具能自动识别两种域名。
+
+## ⚠️ 转换是单向的
+
+四个服务器之间**只存在单向兼容**：私服客户端能*读取*官方格式，但只*生成*自己的私有格式。
+
+| 链接来源 | ID 特征 | 可转换到 |
+|---|---|---|
+| **国际服** | 无补位符 | **四个服务器全部可用** ✅ |
+| Null 服（分享） | 末尾带 `%3D` | 仅 Null 服 |
+| Atrasis-Original（分享） | 末尾带 `%3D%3D` | 仅 Atrasis-Original |
+| Atrasis-Ultimate（分享） | 结尾带补位符 | 仅 Atrasis-Ultimate |
+
+**所以：只有从国际服生成的链接才能四服互转。**
+
+私服分享功能生成的链接是各自的私有格式，**连 Original 和 Ultimate 之间都不能互相转换**。转过去后目标服务器会提示「阵型无效」——这不是转换错误，而是目标服务器根本不识别这个 ID 的编码格式。
+
+> 应用会自动识别这类链接：显示红色警告，并把不可用的服务器卡片标灰，避免复制到游戏里才发现失败。
+
+如需把私服阵型搬到其他服务器，目前唯一的方法是**在目标服务器手动重新摆阵**。
+
+### 判据
+
+官方格式的 ID 字母表**从不会出现 `=`**，而私服分享的链接一定带 base64 补位符（URL 编码后为 `%3D`）。因此检测补位符即可可靠地区分两种格式。
 
 ## 下载
 
