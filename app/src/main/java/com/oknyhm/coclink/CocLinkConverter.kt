@@ -18,15 +18,47 @@ object CocLinkConverter {
         val displayName: String,
         val domain: String,
         /** 域名后的路径前缀（含语言），如 "/en/"、"/nc/en"、"/en" */
-        val pathPrefix: String
+        val pathPrefix: String,
+        /** Android 客户端包名，用于绕过浏览器并精确打开对应游戏。 */
+        val androidPackage: String,
+        /** 游戏客户端在 AndroidManifest 中声明的 deep-link scheme。 */
+        val appScheme: String
     ) {
-        INTERNATIONAL("国际服", "link.clashofclans.com", "/en/"),
-        NULLS("Null服", "link.nulls.gg", "/nc/en"),
-        ATRASIS_ORIGINAL("Atrasis-Original", "link.original.atrasis.cc", "/en"),
-        ATRASIS_ULTIMATE("Atrasis-Ultimate", "link.ultimate.atrasis.cc", "/en");
+        INTERNATIONAL(
+            "国际服",
+            "link.clashofclans.com",
+            "/en/",
+            "com.supercell.clashofclans",
+            "clashofclans"
+        ),
+        NULLS(
+            "Null服",
+            "link.nulls.gg",
+            "/nc/en",
+            "nullsclash.night.rel",
+            "nullsclash"
+        ),
+        ATRASIS_ORIGINAL(
+            "Atrasis-Original",
+            "link.original.atrasis.cc",
+            "/en",
+            "com.atrasis.original",
+            "atrasis-original"
+        ),
+        ATRASIS_ULTIMATE(
+            "Atrasis-Ultimate",
+            "link.ultimate.atrasis.cc",
+            "/en",
+            "com.atrasis.live",
+            "atrasis-ultimate"
+        );
 
         fun buildUrl(id: String): String =
             "https://$domain$pathPrefix?action=OpenLayout&id=$id"
+
+        /** 构造游戏原生 deep link；id 保持原始 URL 编码，避免破坏阵型数据。 */
+        fun buildDeepLink(id: String): String =
+            "$appScheme://action=OpenLayout&id=$id"
 
         /**
          * 判断 host 是否属于该服务器。

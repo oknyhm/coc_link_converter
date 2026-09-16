@@ -1,5 +1,6 @@
 package com.oknyhm.coclink
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -177,7 +178,7 @@ private fun LinkConverterScreen(onBatchConvert: () -> Unit) {
                 result.links.forEach { (server, url) ->
                     ServerLinkCard(server.displayName, url, server == result.sourceServer, result.isUsable(server),
                         onCopy = { copyToClipboard(context, url, server.displayName) },
-                        onOpenInBrowser = { openInBrowser(context, url) })
+                        onOpen = { openInGame(context, server, result.id) })
                 }
                 if (!result.isPrivateFormat) {
                     Button(onClick = {
@@ -256,7 +257,7 @@ private fun BatchConverterScreen(target: Server, onBack: () -> Unit) {
                     val targetUrl = result.links.getValue(target)
                     BatchResultCard(index + 1, result, target, targetUrl,
                         onCopy = { copyToClipboard(context, targetUrl, target.displayName) },
-                        onOpen = { openInBrowser(context, targetUrl) })
+                        onOpen = { openInGame(context, target, result.id) })
                 }
             }
         }
@@ -333,7 +334,7 @@ private fun BatchResultCard(index: Int, result: CocLinkConverter.ConversionResul
 }
 
 @Composable
-private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, usable: Boolean, onCopy: () -> Unit, onOpenInBrowser: () -> Unit) {
+private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, usable: Boolean, onCopy: () -> Unit, onOpen: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().alpha(if (usable) 1f else 0.45f),
         border = if (isSource) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
@@ -345,7 +346,7 @@ private fun ServerLinkCard(serverName: String, url: String, isSource: Boolean, u
                     if (isSource) { Spacer(Modifier.width(6.dp)); SuggestionChip(onClick = {}, label = { Text("来源") }) }
                 }
                 if (usable) {
-                    Row { TextButton(onClick = onCopy) { Text("复制") }; TextButton(onClick = onOpenInBrowser) { Text("打开") } }
+                    Row { TextButton(onClick = onCopy) { Text("复制") }; TextButton(onClick = onOpen) { Text("打开") } }
                 } else {
                     Text("该服无法识别", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                 }
@@ -360,9 +361,19 @@ private fun copyToClipboard(context: Context, text: String, label: String) {
     toast(context, "已复制：$label")
 }
 
-private fun openInBrowser(context: Context, url: String) {
-    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    catch (_: Exception) { toast(context, "无法打开浏览器") }
+private fun openInGame(context: Context, server: Server, layoutId: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(server.buildDeepLink(layoutId))).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+        setPackage(server.androidPackage)
+    }
+
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        toast(context, "未安装 ${server.displayName} 客户端")
+    } catch (_: SecurityException) {
+        toast(context, "${server.displayName} 客户端拒绝打开此链接")
+    }
 }
 
 private fun toast(context: Context, message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

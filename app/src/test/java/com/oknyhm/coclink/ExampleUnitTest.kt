@@ -114,4 +114,34 @@ class ExampleUnitTest {
         assertTrue(CocLinkConverter.isPrivateFormat("TH15:HV:abcdef="))
         assertFalse(CocLinkConverter.isPrivateFormat("TH15:HV:AAAAAMwAAAAJoBLzUIZ7YXvjtHm-bA0v6"))
     }
+
+    @Test
+    fun buildsNativeDeepLinksForEveryGameClient() {
+        val id = "TH18%3AWB%3AAAAAMgAAAAKMlv8h_iFw7haqWxQzq7jq"
+
+        assertEquals(
+            "clashofclans://action=OpenLayout&id=$id",
+            CocLinkConverter.Server.INTERNATIONAL.buildDeepLink(id)
+        )
+        assertEquals(
+            "nullsclash://action=OpenLayout&id=$id",
+            CocLinkConverter.Server.NULLS.buildDeepLink(id)
+        )
+        assertEquals(
+            "atrasis-original://action=OpenLayout&id=$id",
+            CocLinkConverter.Server.ATRASIS_ORIGINAL.buildDeepLink(id)
+        )
+        assertEquals(
+            "atrasis-ultimate://action=OpenLayout&id=$id",
+            CocLinkConverter.Server.ATRASIS_ULTIMATE.buildDeepLink(id)
+        )
+    }
+
+    @Test
+    fun usesInstalledAndroidPackageNames() {
+        assertEquals("com.supercell.clashofclans", CocLinkConverter.Server.INTERNATIONAL.androidPackage)
+        assertEquals("nullsclash.night.rel", CocLinkConverter.Server.NULLS.androidPackage)
+        assertEquals("com.atrasis.original", CocLinkConverter.Server.ATRASIS_ORIGINAL.androidPackage)
+        assertEquals("com.atrasis.live", CocLinkConverter.Server.ATRASIS_ULTIMATE.androidPackage)
+    }
 }
